@@ -1,20 +1,32 @@
-require("dotenv").config();
+const fs = require("fs");
+const path = require("path");
 const mysql = require("mysql2");
+
 const pool = mysql.createPool({
-    host: process.env.DB_HOST,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASS,
-    database: process.env.DB_NAME,
-    waitForConnections: true,
-    connectionLimit: 10,
-    
+  host: process.env.TIDB_HOST,
+  port: Number(process.env.TIDB_PORT || 4000),
+  user: process.env.TIDB_USER,
+  password: process.env.TIDB_PASSWORD,
+  database: process.env.TIDB_DATABASE,
+
+  ssl: {
+    ca: fs.readFileSync(
+      path.join(__dirname, "../cert/isrgrootx1 (1).pem")
+    )
+  },
+
+  waitForConnections: true,
+  connectionLimit: 10
 });
-console.log(process.env.DB_USER, process.env.DB_PASS);
+pool.getConnection((err, connection) => {
+  if (err) {
+    console.error("TiDB Connection Failed:", err.message);
+    return;
+  }
 
+  console.log("TiDB Connected Successfully!");
 
-console.log(process.env.DB_NAME);
-
-
+  connection.release();
+});
 
 module.exports = pool;
-
