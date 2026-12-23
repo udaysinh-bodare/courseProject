@@ -47,20 +47,30 @@ function registerToCourse(req, res) {
           registerstudent,
           [name, email, course_id, mobile_no],
           (err, results) => {
-            if (err) {
-              return res.status(500).send({
-                status: "ERROR",
-                message: "Failed to register student"
-              });
-            }
+            pool.query(
+  registerstudent,
+  [name, email, course_id, mobile_no],
+  (err, results) => {
+    if (err) {
+      console.error("NEW STUDENT REGISTRATION DB ERROR:", {
+        code: err.code,
+        errno: err.errno,
+        sqlMessage: err.sqlMessage
+      });
 
-            return res.status(201).send({
-              status: "SUCCESS",
-              message: "User registered to course successfully",
-              reg_no: results.insertId
-            });
-          }
-        );
+      return res.status(500).send({
+        status: "ERROR",
+        message: "Failed to register student"
+      });
+    }
+
+    return res.status(201).send({
+      status: "SUCCESS",
+      message: "User registered to course successfully",
+      reg_no: results.insertId
+    });
+  }
+);
       });
     }
     // USER ALREADY EXISTS
