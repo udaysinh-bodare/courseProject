@@ -1,5 +1,6 @@
 const pool = require("../config/db");
 const { createuser, registerstudent, allusers } = require("../services/auth.services");
+const { getCourseDetailsql } = require("../services/courses.services");
 const crypto = require("crypto-js");
 const nodemailer = require("nodemailer");
 const {
@@ -10,93 +11,131 @@ const {
 } = require("../services/student.services");
 
 // REGISTER TO COURSE
+
+// REGISTER TO COURSE
 function registerToCourse(req, res) {
   const { name, email, password, course_id, mobile_no } = req.body;
 
+  // Validate required fields
   if (!name || !email || !password || !course_id || !mobile_no) {
-    console.log(req.body);
-
     return res.status(400).send({
       status: "ERROR",
       message: "Missing required fields"
     });
   }
 
-  const hash = crypto.SHA256(password).toString();
+  // Check whether course exists and is active
+  pool.query(getCourseDetailsql, [course_id], (err, rows) => {
+    if (err) {
+      console.error("COURSE CHECK ERROR:", err.code, err.sqlMessage);
+      return res.status(500).send({
+        status: "ERROR",
+        message: "Database error"
+      });
+    }
 
-  pool.query(allusers, [email], (err, result) => {
-   if (err) {
-  console.error("CHECK USER DB ERROR:", err.code, err.sqlMessage);
-  return res.status(500).send({
-    status: "ERROR",
-    message: "Database error"
-  });
-}
+    if (!rows.length) {
+      return res.status(404).send({
+        status: "ERROR",
+        message: "Course not found"
+      });
+    }
 
-    // USER DOES NOT EXIST
-    if (result.length === 0) {
-      pool.query(createuser, [email, hash, "student"], (err) => {
-        if (err) {
-  console.error("CREATE USER DB ERROR:", err.code, err.sqlMessage);
-  return res.status(500).send({
-    status: "ERROR",
-    message: "Failed to create user"
-  });
-}
+    // Check course expiry
+    if (new Date(rows[0].end_date) < new Date()) {
+      return res.status(400).send({
+        status: "ERROR",
+        message: "This course has expired"
+      });
+    }
 
+    // Hash password
+    const hash = crypto.SHA256(password).toString();
+
+    // Check whether user already exists
+    pool.query(allusers, [email], (err, result) => {
+      if (err) {
+        console.error("CHECK USER DB ERROR:", err.code, err.sqlMessage);
+        return res.status(500).send({
+          status: "ERROR",
+          message: "Database error"
+        });
+      }
+
+      // New user
+      if (result.length === 0) {
+        pool.query(
+          createuser,
+          [email, hash, "student"],
+          (err) => {
+            if (err) {
+              console.error("CREATE USER DB ERROR:", err.code, err.sqlMessage);
+              return res.status(500).send({
+                status: "ERROR",
+                message: "Failed to create user"
+              });
+            }
+
+            // Register student for course
+            pool.query(
+              registerstudent,
+              [name, email, course_id, mobile_no],
+              (err, results) => {
+                if (err) {
+                  console.error("NEW STUDENT REGISTRATION DB ERROR:", {
+                    code: err.code,
+                    errno: err.errno,
+                    sqlMessage: err.sqlMessage
+                  });
+
+                  return res.status(500).send({
+                    status: "ERROR",
+                    message: "Failed to register student"
+                  });
+                }
+
+                return res.status(201).send({
+                  status: "SUCCESS",
+                  message: "User registered to course successfully",
+                  reg_no: results.insertId
+                });
+              }
+            );
+          }
+        );
+      }
+
+      // Existing user
+      else {
         pool.query(
           registerstudent,
           [name, email, course_id, mobile_no],
           (err, results) => {
-           if (err) {
-  console.error("NEW STUDENT REGISTRATION DB ERROR:", {
-    code: err.code,
-    errno: err.errno,
-    sqlMessage: err.sqlMessage
-  });
-  return res.status(500).send({
-    status: "ERROR",
-    message: "Failed to register student"
-  });
-}
+            if (err) {
+              console.error("EXISTING STUDENT REGISTRATION DB ERROR:", {
+                code: err.code,
+                errno: err.errno,
+                sqlMessage: err.sqlMessage
+              });
+
+              return res.status(500).send({
+                status: "ERROR",
+                message: "Registration failed. Please try again."
+              });
+            }
 
             return res.status(201).send({
               status: "SUCCESS",
-              message: "User registered to course successfully",
+              message: "You have successfully registered for the course.",
               reg_no: results.insertId
             });
           }
         );
-      });
-    }
-    // USER ALREADY EXISTS
-    else {
-      pool.query(
-        registerstudent,
-        [name, email, course_id, mobile_no],
-        (err, results) => {
-          if (err) {
-  console.error("EXISTING STUDENT REGISTRATION DB ERROR:", {
-    code: err.code,
-    errno: err.errno,
-    sqlMessage: err.sqlMessage
-  });
-  return res.status(500).send({
-    status: "ERROR",
-    message: "Registration failed. Please try again."
+      }
+    });
   });
 }
 
-          return res.status(201).send({
-            status: "SUCCESS",
-            message: "You have successfully registered for the course.",
-            reg_no: results.insertId
-          });
-        }
-      );
-    }
-  });
-}
 
 // CHANGE PASSWORD
 function changePassword(req, res) {
