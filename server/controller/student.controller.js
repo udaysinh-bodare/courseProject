@@ -25,34 +25,40 @@ function registerToCourse(req, res) {
   const hash = crypto.SHA256(password).toString();
 
   pool.query(allusers, [email], (err, result) => {
-    if (err) {
-      return res.status(500).send({
-        status: "ERROR",
-        message: "Database error",
-        error: err
-      });
-    }
+   if (err) {
+  console.error("CHECK USER DB ERROR:", err.code, err.sqlMessage);
+  return res.status(500).send({
+    status: "ERROR",
+    message: "Database error"
+  });
+}
 
     // USER DOES NOT EXIST
     if (result.length === 0) {
       pool.query(createuser, [email, hash, "student"], (err) => {
         if (err) {
-          return res.status(500).send({
-            status: "ERROR",
-            message: "Failed to create user"
-          });
-        }
+  console.error("CREATE USER DB ERROR:", err.code, err.sqlMessage);
+  return res.status(500).send({
+    status: "ERROR",
+    message: "Failed to create user"
+  });
+}
 
         pool.query(
           registerstudent,
           [name, email, course_id, mobile_no],
           (err, results) => {
-            if (err) {
-              return res.status(500).send({
-                status: "ERROR",
-                message: "Failed to register student"
-              });
-            }
+           if (err) {
+  console.error("NEW STUDENT REGISTRATION DB ERROR:", {
+    code: err.code,
+    errno: err.errno,
+    sqlMessage: err.sqlMessage
+  });
+  return res.status(500).send({
+    status: "ERROR",
+    message: "Failed to register student"
+  });
+}
 
             return res.status(201).send({
               status: "SUCCESS",
@@ -70,12 +76,16 @@ function registerToCourse(req, res) {
         [name, email, course_id, mobile_no],
         (err, results) => {
           if (err) {
-            return res.status(500).send({
-              status: "ERROR",
-              message: "Registration failed. Please try again.",
-              error: err.sqlMessage
-            });
-          }
+  console.error("EXISTING STUDENT REGISTRATION DB ERROR:", {
+    code: err.code,
+    errno: err.errno,
+    sqlMessage: err.sqlMessage
+  });
+  return res.status(500).send({
+    status: "ERROR",
+    message: "Registration failed. Please try again."
+  });
+}
 
           return res.status(201).send({
             status: "SUCCESS",
